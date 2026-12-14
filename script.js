@@ -1,0 +1,415 @@
+/* ============================================================
+   BLACK EMBER COFFEE — вся логика
+   ============================================================ */
+(function () {
+  'use strict';
+
+  const $ = (sel, root) => (root || document).querySelector(sel);
+  const $$ = (sel, root) => Array.from((root || document).querySelectorAll(sel));
+
+  /* ---------- Loader ---------- */
+  const loader = $('#loader');
+  window.addEventListener('load', () => {
+    setTimeout(() => loader.classList.add('loader--done'), 300);
+  });
+  // страховка: если load долго не приходит — прячем через 2.5 c
+  setTimeout(() => loader.classList.add('loader--done'), 2500);
+
+  /* ---------- Header: тень при скролле ---------- */
+  const header = $('#siteHeader');
+  const onScrollHeader = () => {
+    header.classList.toggle('is-scrolled', window.scrollY > 40);
+  };
+  window.addEventListener('scroll', onScrollHeader, { passive: true });
+  onScrollHeader();
+
+  /* ---------- Мобильное меню ---------- */
+  const navToggle = $('#navToggle');
+  const navbar = $('#primaryNav');
+  navToggle.addEventListener('click', () => {
+    const open = navbar.classList.toggle('is-open');
+    navToggle.classList.toggle('is-open', open);
+    navToggle.setAttribute('aria-expanded', String(open));
+  });
+  navbar.addEventListener('click', (e) => {
+    if (e.target.tagName === 'A') {
+      navbar.classList.remove('is-open');
+      navToggle.classList.remove('is-open');
+      navToggle.setAttribute('aria-expanded', 'false');
+    }
+  });
+
+  /* ---------- Фон: летящие угольки (canvas) ---------- */
+  const canvas = $('#fx');
+  const ctx = canvas.getContext('2d');
+  let W = 0, H = 0, dpr = 1;
+
+  function resizeCanvas() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth;
+    H = window.innerHeight;
+    canvas.width = W * dpr;
+    canvas.height = H * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  resizeCanvas();
+  window.addEventListener('resize', resizeCanvas);
+
+  const EMBER_COUNT = 70;
+  const embers = [];
+  for (let i = 0; i < EMBER_COUNT; i++) {
+    embers.push({
+      x: Math.random(),
+      y: Math.random(),
+      r: 0.6 + Math.random() * 1.8,
+      speed: 0.12 + Math.random() * 0.35,
+      drift: Math.random() * Math.PI * 2,
+      driftSpeed: 0.004 + Math.random() * 0.01,
+      alpha: 0.15 + Math.random() * 0.55,
+      hue: 24 + Math.random() * 16
+    });
+  }
+
+  // куда смещается «кластер» искр при переходе между сценами
+  let fxTarget = { x: 50, y: 52 };
+  let fxCurrent = { x: 50, y: 52 };
+
+  let mouseX = 0, mouseY = 0;
+  window.addEventListener('pointermove', (e) => {
+    mouseX = (e.clientX / W - 0.5) * 30;
+    mouseY = (e.clientY / H - 0.5) * 30;
+  }, { passive: true });
+
+  function drawEmbers() {
+    ctx.clearRect(0, 0, W, H);
+
+    fxCurrent.x += (fxTarget.x - fxCurrent.x) * 0.02;
+    fxCurrent.y += (fxTarget.y - fxCurrent.y) * 0.02;
+    const cx = (fxCurrent.x / 100) * W + mouseX;
+    const cy = (fxCurrent.y / 100) * H + mouseY;
+
+    for (const p of embers) {
+      p.y -= p.speed / H * 100;
+      p.drift += p.driftSpeed;
+      if (p.y < -0.05) { p.y = 1.05; p.x = Math.random(); }
+
+      const x = p.x * W + Math.sin(p.drift) * 24 + (cx - W / 2) * 0.06;
+      const y = p.y * H + (cy - H / 2) * 0.06;
+
+      const flicker = 0.75 + 0.25 * Math.sin(p.drift * 6);
+      ctx.beginPath();
+      ctx.arc(x, y, p.r, 0, Math.PI * 2);
+      ctx.fillStyle = `hsla(${p.hue}, 70%, 60%, ${p.alpha * flicker})`;
+      ctx.fill();
+    }
+    requestAnimationFrame(drawEmbers);
+  }
+  drawEmbers();
+
+  /* ---------- Сцены: активная сцена, точки, видео ---------- */
+  const scenes = $$('.im-scene');
+  const dotsWrap = $('#imDots');
+
+  scenes.forEach((scene, i) => {
+    const dot = document.createElement('button');
+    dot.className = 'im-dot';
+    dot.type = 'button';
+    dot.setAttribute('aria-label', 'Сцена ' + (i + 1));
+    dot.addEventListener('click', () => {
+      scene.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+    dotsWrap.appendChild(dot);
+  });
+  const dots = $$('.im-dot', dotsWrap);
+
+  const videos = $$('.im-media');
+
+  function setActiveScene() {
+    const mid = window.scrollY + window.innerHeight / 2;
+    let active = 0;
+    scenes.forEach((scene, i) => {
+      const rect = scene.getBoundingClientRect();
+      const sceneMid = window.scrollY + rect.top + rect.height / 2;
+      if (mid >= sceneMid - rect.height / 2) active = i;
+    });
+
+    dots.forEach((d, i) => d.classList.toggle('is-active', i === active));
+
+    const scene = scenes[active];
+    if (scene) {
+      fxTarget.x = parseFloat(scene.dataset.fx) || 50;
+      fxTarget.y = parseFloat(scene.dataset.fy) || 50;
+    }
+
+    // видео: играем только в видимой сцене
+    videos.forEach((video, i) => {
+      if (i !== active) {
+        if (!video.paused) video.pause();
+        return;
+      }
+      if (!video.src && video.dataset.src) video.src = video.dataset.src;
+      if (video.src && video.paused) {
+        video.play().catch(() => {});
+      }
+    });
+  }
+  window.addEventListener('scroll', setActiveScene, { passive: true });
+  window.addEventListener('resize', setActiveScene);
+  setActiveScene();
+
+  $('#scrollCue').addEventListener('click', () => {
+    if (scenes[1]) scenes[1].scrollIntoView({ behavior: 'smooth' });
+  });
+
+  /* ---------- Reveal-анимации ---------- */
+  const revealObserver = new IntersectionObserver((entries) => {
+    entries.forEach((entry) => {
+      if (entry.isIntersecting) {
+        entry.target.classList.add('is-visible');
+        revealObserver.unobserve(entry.target);
+      }
+    });
+  }, { threshold: 0.15 });
+  $$('.reveal').forEach((el) => revealObserver.observe(el));
+
+  /* ---------- Карусель сортов (coverflow) ---------- */
+  const cards = $$('.cf-card');
+  const archIndex = $('#archIndex');
+  const archTotal = $('#archTotal');
+  const archName  = $('#archName');
+  const archRail  = $('#archRail');
+
+  archTotal.textContent = String(cards.length).padStart(2, '0');
+
+  let activeCard = 0;
+
+  function renderCoverflow() {
+    cards.forEach((card, i) => {
+      const d = i - activeCard;
+      const abs = Math.abs(d);
+      card.style.transform =
+        `translateX(${d * 62}%) translateZ(${-abs * 160}px) rotateY(${d * -24}deg) scale(${1 - abs * 0.06})`;
+      card.style.opacity = abs > 2 ? 0.15 : 1 - abs * 0.22;
+      card.style.zIndex = String(100 - abs);
+      card.classList.toggle('is-active', d === 0);
+      card.style.pointerEvents = abs > 2 ? 'none' : 'auto';
+    });
+    archIndex.textContent = String(activeCard + 1).padStart(2, '0');
+    archName.textContent = cards[activeCard].dataset.name || '';
+    archRail.style.width = ((activeCard + 1) / cards.length * 100) + '%';
+  }
+  renderCoverflow();
+
+  $('#archPrev').addEventListener('click', () => {
+    activeCard = (activeCard - 1 + cards.length) % cards.length;
+    renderCoverflow();
+  });
+  $('#archNext').addEventListener('click', () => {
+    activeCard = (activeCard + 1) % cards.length;
+    renderCoverflow();
+  });
+  cards.forEach((card, i) => {
+    card.addEventListener('click', () => {
+      if (i !== activeCard) { activeCard = i; renderCoverflow(); }
+    });
+  });
+
+  /* ---------- Корзина ---------- */
+  const overlay   = $('#overlay');
+  const cartDrawer = $('#cartDrawer');
+  const cartBody  = $('#cartBody');
+  const cartTotal = $('#cartTotal');
+  const cartCount = $('#cartCount');
+  let cart = [];
+
+  function openOverlay() {
+    overlay.hidden = false;
+    requestAnimationFrame(() => overlay.classList.add('is-open'));
+  }
+  function closeOverlay() {
+    overlay.classList.remove('is-open');
+    setTimeout(() => { overlay.hidden = true; }, 300);
+  }
+
+  function renderCart() {
+    cartBody.innerHTML = '';
+    if (!cart.length) {
+      cartBody.innerHTML = '<p class="cart-empty">Пока пусто. Добавьте что-нибудь из меню 🡒</p>';
+    }
+    cart.forEach((item, i) => {
+      const row = document.createElement('div');
+      row.className = 'cart-item';
+      row.innerHTML =
+        '<div class="ci-info"><b></b><span></span></div>' +
+        '<div class="ci-qty">' +
+          '<button type="button" data-act="dec" aria-label="Меньше">−</button>' +
+          '<span></span>' +
+          '<button type="button" data-act="inc" aria-label="Больше">+</button>' +
+        '</div>';
+      row.querySelector('.ci-info b').textContent = item.name;
+      row.querySelector('.ci-info span').textContent = (item.price * item.qty).toLocaleString('ru-RU') + ' ₽';
+      row.querySelector('.ci-qty span').textContent = item.qty;
+      row.querySelector('[data-act="dec"]').addEventListener('click', () => {
+        item.qty -= 1;
+        if (item.qty <= 0) cart.splice(i, 1);
+        renderCart();
+      });
+      row.querySelector('[data-act="inc"]').addEventListener('click', () => {
+        item.qty += 1;
+        renderCart();
+      });
+      cartBody.appendChild(row);
+    });
+    const total = cart.reduce((sum, item) => sum + item.price * item.qty, 0);
+    cartTotal.textContent = total.toLocaleString('ru-RU') + ' ₽';
+    const count = cart.reduce((sum, item) => sum + item.qty, 0);
+    cartCount.hidden = count === 0;
+    cartCount.textContent = count;
+  }
+
+  function addToCart(name, price) {
+    const found = cart.find((item) => item.name === name);
+    if (found) found.qty += 1;
+    else cart.push({ name, price, qty: 1 });
+    renderCart();
+  }
+
+  $$('.cf-add, .menu-add').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      addToCart(btn.dataset.name, parseInt(btn.dataset.price, 10));
+      btn.classList.add('is-added');
+      setTimeout(() => btn.classList.remove('is-added'), 400);
+    });
+  });
+
+  function openCart() {
+    openOverlay();
+    cartDrawer.classList.add('is-open');
+    cartDrawer.setAttribute('aria-hidden', 'false');
+  }
+  function closeCart() {
+    cartDrawer.classList.remove('is-open');
+    cartDrawer.setAttribute('aria-hidden', 'true');
+    closeOverlay();
+  }
+
+  $('#cartBtn').addEventListener('click', openCart);
+  $('#cartClose').addEventListener('click', closeCart);
+  renderCart();
+
+  /* ---------- Диалог (заказ / бронь) ---------- */
+  const dialog = $('#dialog');
+  const dialogForm = $('#dialogForm');
+  const dialogMsg = $('#dialogMsg');
+  const dialogSub = $('#dialogSub');
+
+  function openDialog(type) {
+    const isBooking = type === 'booking';
+    dialogSub.textContent = isBooking ? 'Бронирование столика' : 'Оформление заказа на вынос';
+    $('#dialogTitle').textContent = isBooking ? 'Бронирование' : 'Оформление заказа';
+    $('#dialogSubmit').textContent = isBooking ? 'Забронировать' : 'Подтвердить заказ';
+    $('#bookingFields').hidden = !isBooking;
+    $('#bookingPeople').hidden = !isBooking;
+    dialogMsg.textContent = '';
+    if (!isBooking) {
+      dialogForm.elements['date'].required = false;
+      dialogForm.elements['time'].required = false;
+    } else {
+      dialogForm.elements['date'].required = true;
+      dialogForm.elements['time'].required = true;
+    }
+    openOverlay();
+    dialog.hidden = false;
+    setTimeout(() => dialogForm.elements['name'].focus(), 350);
+  }
+  function closeDialog() {
+    dialog.hidden = true;
+    closeOverlay();
+  }
+  function closeAll() {
+    closeCart();
+    closeDialog();
+  }
+
+  $$('[data-book]').forEach((btn) => {
+    btn.addEventListener('click', () => openDialog('booking'));
+  });
+  $('#headerOrder').addEventListener('click', () => {
+    if (cart.length) openCart();
+    else openDialog('order');
+  });
+  $('#cartCheckout').addEventListener('click', () => {
+    if (!cart.length) {
+      cartBody.innerHTML = '<p class="cart-empty">Сначала добавьте что-нибудь из меню 🡒</p>';
+      return;
+    }
+    closeCart();
+    openDialog('order');
+  });
+  $('#dialogClose').addEventListener('click', closeDialog);
+  overlay.addEventListener('click', closeAll);
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') closeAll();
+  });
+
+  /* ---------- Отправка формы заказа/брони ---------- */
+  dialogForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const f = dialogForm.elements;
+
+    const name = f['name'].value.trim();
+    const phone = f['phone'].value.trim();
+    if (!name || !phone) {
+      dialogMsg.textContent = 'Заполните имя и телефон, пожалуйста.';
+      dialogMsg.style.color = '#e07a6a';
+      return;
+    }
+
+    const itemsText = cart.length
+      ? cart.map((item) => item.name + ' ×' + item.qty).join(', ')
+      : '';
+
+    const payload = {
+      type: dialogSub.textContent,
+      name: name,
+      phone: phone,
+      date: f['date'].value || null,
+      time: f['time'].value || null,
+      people: f['people'] ? f['people'].value : null,
+      comment: f['comment'].value.trim(),
+      items: itemsText
+    };
+
+    // Здесь подключай свою отправку (Telegram-бот, CRM, fetch на сервер и т.д.)
+    console.log('Заявка:', payload);
+
+    dialogMsg.textContent = 'Спасибо! Заявка принята — мы свяжемся с вами.';
+    dialogMsg.style.color = '#7ddb8a';
+    cart = [];
+    renderCart();
+    dialogForm.reset();
+    setTimeout(closeAll, 1800);
+  });
+
+  /* ---------- Конструктор вкуса ---------- */
+  const constructorForm = $('#constructorForm');
+  const constructorMsg = $('#constructorMsg');
+
+  constructorForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const text = $('#constructorField').value.toLowerCase();
+
+    let reply;
+    if (/(крепк|горьк|шоколад|орех|плотн)/.test(text)) {
+      reply = 'Вам подойдёт Бразилия Серрадо — тёмная обжарка, орех и какао. 750 ₽ за 250 г.';
+    } else if (/(ягод|цветочн|жасмин|цитрус|легк|светл)/.test(text)) {
+      reply = 'Ваш вариант — Эфиопия Иргачефф: бергамот, черника, жасмин. 950 ₽ за 250 г.';
+    } else if (/(спец|пряност|карамел|баланс)/.test(text)) {
+      reply = 'Попробуйте Гватемалу Антигуа — шоколад, апельсин и специи. 980 ₽ за 250 г.';
+    } else {
+      reply = 'Возьмите Колумбию Уила — карамель и молочный шоколад, беспроигрышный вариант. 890 ₽ за 250 г.';
+    }
+    constructorMsg.textContent = reply;
+    constructorForm.reset();
+  });
+})();
