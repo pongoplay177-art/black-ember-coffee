@@ -234,47 +234,93 @@
   }, { passive: true });
   onScrollFrame();
 
-  /* ---------- Карусель сортов (coverflow) ---------- */
-  const cards = $$('.cf-card');
+  /* ---------- Досье сорта ---------- */
+  const panels = $$('.dossier-panel');
+  const rsDots = $$('.rs-dot');
   const archIndex = $('#archIndex');
   const archTotal = $('#archTotal');
   const archName  = $('#archName');
-  const archRail  = $('#archRail');
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  archTotal.textContent = String(cards.length).padStart(2, '0');
+  archTotal.textContent = String(panels.length).padStart(2, '0');
 
-  let activeCard = 0;
+  let activePanel = 0;
 
-  function renderCoverflow() {
-    cards.forEach((card, i) => {
-      const d = i - activeCard;
-      const abs = Math.abs(d);
-      card.style.transform =
-        `translateX(${d * 62}%) translateZ(${-abs * 160}px) rotateY(${d * -24}deg) scale(${1 - abs * 0.06})`;
-      card.style.opacity = abs > 2 ? 0.15 : 1 - abs * 0.22;
-      card.style.zIndex = String(100 - abs);
-      card.classList.toggle('is-active', d === 0);
-      card.style.pointerEvents = abs > 2 ? 'none' : 'auto';
+  function renderDossier(fillBars) {
+    panels.forEach((panel, i) => {
+      const active = i === activePanel;
+      panel.classList.toggle('is-active', active);
+      panel.querySelectorAll('.taste-map b').forEach((bar) => {
+        bar.style.width = (active && fillBars) ? (bar.dataset.v || 0) + '%' : '0%';
+      });
+      const photo = panel.querySelector('.dossier-photo');
+      if (photo) {
+        photo.style.transform = '';
+        photo.style.setProperty('--mx', '50%');
+        photo.style.setProperty('--my', '50%');
+      }
     });
-    archIndex.textContent = String(activeCard + 1).padStart(2, '0');
-    archName.textContent = cards[activeCard].dataset.name || '';
-    archRail.style.width = ((activeCard + 1) / cards.length * 100) + '%';
+    rsDots.forEach((dot, i) => dot.classList.toggle('is-active', i === activePanel));
+    archIndex.textContent = String(activePanel + 1).padStart(2, '0');
+    archName.textContent = rsDots[activePanel].dataset.name || '';
   }
-  renderCoverflow();
+  renderDossier(false);
 
-  $('#archPrev').addEventListener('click', () => {
-    activeCard = (activeCard - 1 + cards.length) % cards.length;
-    renderCoverflow();
-  });
-  $('#archNext').addEventListener('click', () => {
-    activeCard = (activeCard + 1) % cards.length;
-    renderCoverflow();
-  });
-  cards.forEach((card, i) => {
-    card.addEventListener('click', () => {
-      if (i !== activeCard) { activeCard = i; renderCoverflow(); }
+  // шкалы заполняются, когда досье впервые появляется на экране
+  let dossierSeen = false;
+  const dossierObserver = new IntersectionObserver((entries) => {
+    entries.forEach((entry) => {
+      if (entry.isIntersecting && !dossierSeen) {
+        dossierSeen = true;
+        panels[activePanel].querySelectorAll('.taste-map b').forEach((bar) => {
+          bar.style.width = (bar.dataset.v || 0) + '%';
+        });
+        dossierObserver.disconnect();
+      }
+    });
+  }, { threshold: 0.25 });
+  if ($('#dossier')) dossierObserver.observe($('#dossier'));
+
+  rsDots.forEach((dot, i) => {
+    dot.addEventListener('click', () => {
+      if (i !== activePanel) { activePanel = i; renderDossier(true); }
     });
   });
+
+  // стрелки клавиатуры, пока архив на экране
+  document.addEventListener('keydown', (e) => {
+    if (e.target.matches('input, textarea')) return;
+    const sec = $('#archive');
+    if (!sec) return;
+    const r = sec.getBoundingClientRect();
+    if (r.top > window.innerHeight * 0.6 || r.bottom < window.innerHeight * 0.4) return;
+    if (e.key === 'ArrowRight') { activePanel = (activePanel + 1) % panels.length; renderDossier(true); }
+    if (e.key === 'ArrowLeft')  { activePanel = (activePanel - 1 + panels.length) % panels.length; renderDossier(true); }
+  });
+
+  /* 3D-наклон фото за курсором + блик */
+  const dossierStage = $('#dossier');
+  if (dossierStage && !reduceMotion) {
+    dossierStage.addEventListener('mousemove', (e) => {
+      const photo = panels[activePanel].querySelector('.dossier-photo');
+      if (!photo) return;
+      const r = photo.getBoundingClientRect();
+      const mx = Math.min(Math.max((e.clientX - r.left) / r.width, 0), 1);
+      const my = Math.min(Math.max((e.clientY - r.top) / r.height, 0), 1);
+      photo.style.setProperty('--mx', (mx * 100).toFixed(1) + '%');
+      photo.style.setProperty('--my', (my * 100).toFixed(1) + '%');
+      photo.style.transform =
+        'perspective(900px) rotateY(' + ((0.5 - mx) * 10).toFixed(2) + 'deg)' +
+        ' rotateX(' + ((my - 0.5) * 8).toFixed(2) + 'deg) scale(1.02)';
+    });
+    dossierStage.addEventListener('mouseleave', () => {
+      const photo = panels[activePanel].querySelector('.dossier-photo');
+      if (!photo) return;
+      photo.style.transform = '';
+      photo.style.setProperty('--mx', '50%');
+      photo.style.setProperty('--my', '50%');
+    });
+  }
 
   /* ---------- Корзина ---------- */
   const overlay   = $('#overlay');
