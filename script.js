@@ -1,5 +1,7 @@
 /* ============================================================
-   BLACK EMBER COFFEE — вся логика
+   BLACK EMBER COFFEE — вся логика (v5 «Cinematic»)
+   Новое: hero-exit, параллакс, светлая шапка,
+   пресеты конструктора, расширенная выдача подбора.
    ============================================================ */
 (function () {
   'use strict';
@@ -171,6 +173,66 @@
     });
   }, { threshold: 0.15 });
   $$('.reveal').forEach((el) => revealObserver.observe(el));
+
+  /* ---------- Hero exit: сжатие первой сцены ---------- */
+  const heroShell = $('.hero-shell');
+  const scrollCue = $('#scrollCue');
+  const smoothstep = (t) => t * t * (3 - 2 * t);
+
+  function heroExit() {
+    if (!heroShell) return;
+    const vh = window.innerHeight;
+    const p = Math.min(Math.max(window.scrollY / (vh * 0.9), 0), 1);
+    const e = smoothstep(p);
+    heroShell.style.transform = 'scale(' + (1 - 0.2 * e).toFixed(4) + ')';
+    heroShell.style.borderRadius = (36 * e).toFixed(1) + 'px';
+    heroShell.style.filter = 'brightness(' + (1 - 0.25 * e).toFixed(3) + ')';
+    if (scrollCue) scrollCue.style.opacity = Math.max(0, 1 - p * 1.6).toFixed(2);
+  }
+
+  /* ---------- Параллакс кадров сцен ---------- */
+  const parallaxMedia = $$('.im-scene:not(.im-scene--hero) .im-media');
+
+  function parallax() {
+    if (!parallaxMedia.length) return;
+    const vh = window.innerHeight;
+    parallaxMedia.forEach((media) => {
+      const scene = media.closest('.im-scene');
+      const rect = scene.getBoundingClientRect();
+      if (rect.bottom < -120 || rect.top > vh + 120) return;
+      const t = Math.min(Math.max((vh - rect.top) / (vh + rect.height), 0), 1);
+      const y = (0.5 - t) * 90;
+      media.style.transform = 'translateY(' + y.toFixed(1) + 'px) scale(1.12)';
+    });
+  }
+
+  /* ---------- Светлая шапка над светлыми главами ---------- */
+  const lightSections = $$('.theme-light');
+
+  function headerTheme() {
+    if (!lightSections.length) return;
+    let light = false;
+    for (const s of lightSections) {
+      const r = s.getBoundingClientRect();
+      if (r.top <= 72 && r.bottom >= 0) { light = true; break; }
+    }
+    header.classList.toggle('is-light', light);
+  }
+
+  let ticking = false;
+  function onScrollFrame() {
+    ticking = false;
+    heroExit();
+    parallax();
+    headerTheme();
+  }
+  window.addEventListener('scroll', () => {
+    if (!ticking) {
+      ticking = true;
+      requestAnimationFrame(onScrollFrame);
+    }
+  }, { passive: true });
+  onScrollFrame();
 
   /* ---------- Карусель сортов (coverflow) ---------- */
   const cards = $$('.cf-card');
@@ -391,25 +453,48 @@
     setTimeout(closeAll, 1800);
   });
 
-  /* ---------- Конструктор вкуса ---------- */
+  /* ---------- Конструктор вкуса: пресеты → выбор → результат ---------- */
   const constructorForm = $('#constructorForm');
   const constructorMsg = $('#constructorMsg');
+  const constructorField = $('#constructorField');
+  const chips = $$('.chip');
+
+  chips.forEach((chip) => {
+    chip.addEventListener('click', () => {
+      const isActive = chip.classList.contains('is-active');
+      chips.forEach((c) => c.classList.remove('is-active'));
+      if (!isActive) {
+        chip.classList.add('is-active');
+        constructorField.value = chip.dataset.preset || '';
+      } else {
+        constructorField.value = '';
+      }
+      constructorField.focus();
+    });
+  });
+
+  const picks = [
+    { test: /(крепк|горьк|шоколад|орех|плотн)/, name: 'Бразилия Серрадо', desc: 'тёмная обжарка, орех и какао — плотный, ровный вкус', price: 750 },
+    { test: /(ягод|цветочн|жасмин|цитрус|легк|светл)/, name: 'Эфиопия Иргачефф', desc: 'бергамот, черника, жасмин — цветочная чистота', price: 950 },
+    { test: /(спец|пряност|карамел|баланс)/, name: 'Гватемала Антигуа', desc: 'шоколад, апельсин и специи — мягкий баланс', price: 980 }
+  ];
 
   constructorForm.addEventListener('submit', (e) => {
     e.preventDefault();
-    const text = $('#constructorField').value.toLowerCase();
+    const text = constructorField.value.toLowerCase();
 
-    let reply;
-    if (/(крепк|горьк|шоколад|орех|плотн)/.test(text)) {
-      reply = 'Вам подойдёт Бразилия Серрадо — тёмная обжарка, орех и какао. 750 ₽ за 250 г.';
-    } else if (/(ягод|цветочн|жасмин|цитрус|легк|светл)/.test(text)) {
-      reply = 'Ваш вариант — Эфиопия Иргачефф: бергамот, черника, жасмин. 950 ₽ за 250 г.';
-    } else if (/(спец|пряност|карамел|баланс)/.test(text)) {
-      reply = 'Попробуйте Гватемалу Антигуа — шоколад, апельсин и специи. 980 ₽ за 250 г.';
-    } else {
-      reply = 'Возьмите Колумбию Уила — карамель и молочный шоколад, беспроигрышный вариант. 890 ₽ за 250 г.';
-    }
-    constructorMsg.textContent = reply;
+    let pick = picks.find((p) => p.test.test(text));
+    if (!pick) pick = { name: 'Колумбия Уила', desc: 'карамель и молочный шоколад — беспроигрышный вариант', price: 890 };
+
+    constructorMsg.innerHTML =
+      '<span class="cm-tag">Ваш профиль вкуса</span>' +
+      '<b class="cm-name"></b>' +
+      '<span class="cm-desc"></span>' +
+      '<span class="cm-price"></span>';
+    constructorMsg.querySelector('.cm-name').textContent = pick.name;
+    constructorMsg.querySelector('.cm-desc').textContent = pick.desc;
+    constructorMsg.querySelector('.cm-price').textContent = pick.price.toLocaleString('ru-RU') + ' ₽ · 250 г';
+    constructorMsg.classList.add('is-shown');
     constructorForm.reset();
   });
 })();
