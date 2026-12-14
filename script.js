@@ -490,6 +490,14 @@
 
     // Здесь подключай свою отправку (Telegram-бот, CRM, fetch на сервер и т.д.)
     console.log('Заявка:', payload);
+    const LEAD_URL = 'https://pongo122.pythonanywhere.com/api/lead';
+    fetch(LEAD_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    }).catch(function (err) {
+      console.log('Ошибка отправки заявки:', err);
+    });
 
     dialogMsg.textContent = 'Спасибо! Заявка принята — мы свяжемся с вами.';
     dialogMsg.style.color = '#7ddb8a';
