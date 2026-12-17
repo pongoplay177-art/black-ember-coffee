@@ -28,6 +28,14 @@
   <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,500;0,600;1,400;1,500&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
 
   <link rel="stylesheet" href="style.css">
+<style>
+/* СНАП-СКРОЛЛ: свайп доводит до следующей сцены целиком */
+html { scroll-snap-type: y proximity; -webkit-overflow-scrolling: touch; }
+.im-scene { scroll-snap-align: start; scroll-snap-stop: always; }
+.im-media { will-change: transform; }
+.im-scene, .archive, .constructor, .drawer-foot, .gallery, .immersive, .menu, .roast, .site-footer, footer { scroll-snap-align: start; }
+</style>
+
   <noscript><style>.reveal{opacity:1 !important;transform:none !important}.loader{display:none}</style></noscript>
 
   <script type="application/ld+json">
